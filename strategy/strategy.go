@@ -41,6 +41,7 @@ type Service struct {
 	deployer  deployer
 	store     store
 	fileStore codeStore
+	log       *slog.Logger
 }
 
 func New(db *sql.DB, log *slog.Logger) (*Service, error) {
@@ -61,6 +62,7 @@ func New(db *sql.DB, log *slog.Logger) (*Service, error) {
 		store:     repo,
 		fileStore: client,
 		deployer:  process.New(),
+		log:       log,
 	}, nil
 }
 
@@ -190,7 +192,8 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 
 	if strategy.Status == domain.StatusActive {
 		if err := s.deployer.Teardown(ctx, strategy.Identifier); err != nil {
-			return err
+			s.log.Warn("teardown failed while deleting strategy, deleting record anyway",
+				slog.String("strategy_id", id.String()), slog.Any("error", err))
 		}
 	}
 
