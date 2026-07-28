@@ -1,29 +1,69 @@
 @import "tailwindcss";
 
 @theme {
-  --default-font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --default-mono-font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --default-font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, "Cascadia Code", Consolas, "Liberation Mono", monospace;
+  --default-mono-font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
-  --color-bg: #16181b;
-  --color-bg-subtle: #212529;
-  --color-surface: #343a40;
-  --color-text: #f1f3f5;
-  --color-text-muted: #ced4da;
-  --color-border: #495057;
+  --color-bg: #0a0e14;
+  --color-bg-subtle: #0d1420;
+  --color-surface: #111826;
+  --color-text: #e4e9f0;
+  --color-text-muted: #64708a;
+  --color-border: #1f2a3b;
 
-  --color-primary: #3b82f6;
-  --color-primary-hover: #60a5fa;
-  --color-primary-text: #16181b;
+  --color-primary: #e8a33d;
+  --color-primary-hover: #f3b65c;
+  --color-primary-text: #14100a;
 
-  --color-danger: #ef4444;
-  --color-danger-hover: #ef4444;
+  --color-danger: #e14b4b;
+  --color-danger-hover: #ff6161;
   --color-danger-text: #ffffff;
 
-  --color-success: #16a34a;
+  --color-success: #3ecf8e;
   --color-warning: #ca8a04;
-  --color-focus-ring: #93c5fd;
+  --color-focus-ring: #f3c57a;
 
   /* used only by dashboard.js for chart candle theming */
-  --color-chart-up: #16a34a;
-  --color-chart-down: #dc2626;
+  --color-chart-up: #3ecf8e;
+  --color-chart-down: #ff5d5d;
+
+  --radius-md: 0.125rem;
+  --radius-lg: 0.25rem;
+
+  --animate-ticker-scroll: ticker-scroll 32s linear infinite;
+  --animate-flash-up: flash-up 0.6s ease-out;
+  --animate-flash-down: flash-down 0.6s ease-out;
+
+  @keyframes ticker-scroll {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  @keyframes flash-up {
+    0% {
+      background-color: color-mix(in oklab, var(--color-chart-up) 35%, transparent);
+    }
+    100% {
+      background-color: transparent;
+    }
+  }
+  @keyframes flash-down {
+    0% {
+      background-color: color-mix(in oklab, var(--color-chart-down) 35%, transparent);
+    }
+    100% {
+      background-color: transparent;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ticker-scroll,
+  .animate-flash-up,
+  .animate-flash-down {
+    animation: none !important;
+  }
 }

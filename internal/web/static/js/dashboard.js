@@ -42,6 +42,41 @@
     }
     panel._lastBar = merged;
     panel._series.update(merged);
+    updateTicker(panel.dataset.symbol, merged.close, panel._dayOpen);
+  }
+
+  // Updates the live ticker strip cell for symbol, if one is present on the
+  // page. Price direction (for the flash) compares against the cell's own
+  // previously displayed price; the day-change badge compares against
+  // dayOpen, the open of the first bar in whatever range is currently
+  // loaded for that symbol's chart (see hydrate()).
+  function updateTicker(symbol, price, dayOpen) {
+    var priceEl = document.querySelector('[data-ticker-price="' + symbol + '"]');
+    var chgEl = document.querySelector('[data-ticker-chg="' + symbol + '"]');
+    var cellEl = document.querySelector('[data-ticker-symbol="' + symbol + '"]');
+    if (!priceEl || !chgEl || !cellEl) {
+      return;
+    }
+
+    var prevPrice = parseFloat(priceEl.dataset.value || "");
+    priceEl.textContent = price.toFixed(2);
+    priceEl.dataset.value = price;
+
+    if (dayOpen) {
+      var pct = ((price - dayOpen) / dayOpen) * 100;
+      var up = pct >= 0;
+      chgEl.textContent = (up ? "▲ " : "▼ ") + Math.abs(pct).toFixed(2) + "%";
+      chgEl.classList.toggle("text-chart-up", up);
+      chgEl.classList.toggle("text-chart-down", !up);
+      chgEl.classList.toggle("text-text-muted", false);
+    }
+
+    if (!isNaN(prevPrice) && prevPrice !== price) {
+      var tickUp = price > prevPrice;
+      cellEl.classList.remove("animate-flash-up", "animate-flash-down");
+      void cellEl.offsetWidth;
+      cellEl.classList.add(tickUp ? "animate-flash-up" : "animate-flash-down");
+    }
   }
 
   function themeColor(name, fallback) {
@@ -91,6 +126,10 @@
         panel._series.setData(bars);
         panel._chart.timeScale().fitContent();
         panel._lastBar = bars.length ? bars[bars.length - 1] : null;
+        panel._dayOpen = bars.length ? bars[0].open : null;
+        if (panel._lastBar) {
+          updateTicker(symbol, panel._lastBar.close, panel._dayOpen);
+        }
       })
       .finally(function () {
         hideSpinner(panel);
@@ -169,22 +208,22 @@
       width: container.clientWidth,
       height: CHART_HEIGHT,
       layout: {
-        background: { color: themeColor("--color-surface", "#ffffff") },
-        textColor: themeColor("--color-text", "#212529"),
+        background: { color: themeColor("--color-surface", "#111826") },
+        textColor: themeColor("--color-text", "#e4e9f0"),
       },
       grid: {
-        vertLines: { color: themeColor("--color-border", "#e9ecef") },
-        horzLines: { color: themeColor("--color-border", "#e9ecef") },
+        vertLines: { color: themeColor("--color-border", "#1f2a3b") },
+        horzLines: { color: themeColor("--color-border", "#1f2a3b") },
       },
       timeScale: { timeVisible: true, secondsVisible: false },
     });
 
     var series = chart.addCandlestickSeries({
-      upColor: themeColor("--color-chart-up", "#16a34a"),
-      downColor: themeColor("--color-chart-down", "#dc2626"),
+      upColor: themeColor("--color-chart-up", "#3ecf8e"),
+      downColor: themeColor("--color-chart-down", "#ff5d5d"),
       borderVisible: false,
-      wickUpColor: themeColor("--color-chart-up", "#16a34a"),
-      wickDownColor: themeColor("--color-chart-down", "#dc2626"),
+      wickUpColor: themeColor("--color-chart-up", "#3ecf8e"),
+      wickDownColor: themeColor("--color-chart-down", "#ff5d5d"),
     });
 
     panel._chart = chart;

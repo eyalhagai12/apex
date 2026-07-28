@@ -48,7 +48,11 @@ func Index(active []domain.Subscription, strategies []*domain.Strategy) templ.Co
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"w-full max-w-[1024px] mx-auto px-4 flex flex-col gap-6\"><h1 class=\"text-4xl font-semibold\">Apex</h1><div class=\"mb-8\"><h2 class=\"text-3xl font-semibold\">Market Data</h2>")
+			templ_7745c5c3_Err = mdweb.Ticker(active).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, " <div class=\"w-full max-w-[1024px] mx-auto px-4 flex flex-col gap-10 pb-16\"><div class=\"flex items-center justify-between py-5\"><span class=\"text-sm font-semibold uppercase tracking-[0.2em]\">Apex</span> <span class=\"inline-flex items-center gap-1.5 text-xs uppercase tracking-wide text-text-muted\"><span class=\"inline-block w-1.5 h-1.5 rounded-full bg-primary animate-pulse\"></span> Live</span></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -56,15 +60,11 @@ func Index(active []domain.Subscription, strategies []*domain.Strategy) templ.Co
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</div><div class=\"mb-8\"><h2 class=\"text-3xl font-semibold\">Strategies</h2>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
 			templ_7745c5c3_Err = stratweb.Panel(strategies).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</div></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
