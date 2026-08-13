@@ -84,5 +84,9 @@ func (h *handlers) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.svc.Delete(r.Context(), id)
+	if err := h.svc.Delete(r.Context(), id); err != nil {
+		h.log.Error("delete strategy", slog.String("id", idStr), slog.Any("error", err))
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
 }
