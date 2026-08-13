@@ -24,6 +24,7 @@ func (s *Store) Save(ctx context.Context, strategy *domain.Strategy) error {
 		Status:     string(strategy.Status),
 		Version:    int64(strategy.Version),
 		Identifier: strategy.Identifier,
+		LastError:  strategy.LastError,
 	})
 }
 
@@ -38,6 +39,7 @@ func (s *Store) Get(ctx context.Context, id uuid.UUID) (*domain.Strategy, error)
 		Status:     domain.Status(row.Status),
 		Version:    uint64(row.Version),
 		Identifier: row.Identifier,
+		LastError:  row.LastError,
 	}, nil
 }
 
@@ -59,6 +61,7 @@ func (s *Store) List(ctx context.Context) ([]*domain.Strategy, error) {
 			Status:     domain.Status(row.Status),
 			Version:    uint64(row.Version),
 			Identifier: row.Identifier,
+			LastError:  row.LastError,
 		}
 	}
 	return strategies, nil

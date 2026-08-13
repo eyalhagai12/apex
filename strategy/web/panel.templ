@@ -31,22 +31,22 @@ templ Panel(strategies []*domain.Strategy) {
 templ statusDot(status domain.Status) {
 	switch status {
 		case domain.StatusActive:
-			<span class="inline-block w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
+			<span class="strategy-status-dot inline-block w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
 		case domain.StatusError:
-			<span class="inline-block w-1.5 h-1.5 rounded-full bg-danger"></span>
+			<span class="strategy-status-dot inline-block w-1.5 h-1.5 rounded-full bg-danger"></span>
 		case domain.StatusPending:
-			<span class="inline-block w-1.5 h-1.5 rounded-full border border-primary"></span>
+			<span class="strategy-status-dot inline-block w-1.5 h-1.5 rounded-full border border-primary"></span>
 		default:
-			<span class="inline-block w-1.5 h-1.5 rounded-full border border-text-muted"></span>
+			<span class="strategy-status-dot inline-block w-1.5 h-1.5 rounded-full border border-text-muted"></span>
 	}
 }
 
 templ Row(s *domain.Strategy) {
 	<div class="flex items-center gap-4 px-4 py-3 bg-surface" id={ "strategy-row-" + s.ID.String() }>
 		<span class="font-medium flex-1 min-w-0 truncate">{ s.Name }</span>
-		<span class="inline-flex items-center gap-1.5 text-xs uppercase tracking-wide text-text-muted w-24">
+		<span class="inline-flex items-center gap-1.5 text-xs uppercase tracking-wide text-text-muted w-24" data-strategy-status={ s.ID.String() } title={ s.LastError }>
 			@statusDot(s.Status)
-			{ string(s.Status) }
+			<span class="strategy-status-text">{ string(s.Status) }</span>
 		</span>
 		<span class="text-text-muted text-xs tabular-nums w-8">v{ strconv.FormatUint(s.Version, 10) }</span>
 		<button type="button" class="inline-flex items-center justify-center w-6 h-6 rounded-md text-danger hover:bg-danger hover:text-danger-text transition-colors" aria-label={ "Delete " + s.Name } hx-delete={ fmt.Sprintf("/web/strategies/%s", s.ID.String()) } hx-target={ "#strategy-row-" + s.ID.String() } hx-swap="outerHTML swap:0.5s">&times;</button>

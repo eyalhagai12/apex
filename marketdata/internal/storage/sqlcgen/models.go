@@ -27,6 +27,7 @@ type Strategy struct {
 	Version    int64
 	Identifier string
 	CreatedAt  time.Time
+	LastError  string
 }
 
 type Subscription struct {
