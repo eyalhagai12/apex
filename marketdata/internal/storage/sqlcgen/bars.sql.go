@@ -12,6 +12,15 @@ import (
 	"github.com/lib/pq"
 )
 
+const deleteBarsBySymbol = `-- name: DeleteBarsBySymbol :exec
+DELETE FROM bars WHERE symbol = $1
+`
+
+func (q *Queries) DeleteBarsBySymbol(ctx context.Context, symbol string) error {
+	_, err := q.db.ExecContext(ctx, deleteBarsBySymbol, symbol)
+	return err
+}
+
 const listAggregatedBars = `-- name: ListAggregatedBars :many
 SELECT time_bucket($1::interval, time)::timestamptz AS bucket,
        symbol,

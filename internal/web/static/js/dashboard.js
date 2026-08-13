@@ -136,13 +136,17 @@
       });
   }
 
-  function teardownPanel(panel, message) {
+  function closePanelResources(panel) {
     if (panel._eventSource) {
       panel._eventSource.close();
     }
     if (panel._resizeObserver) {
       panel._resizeObserver.disconnect();
     }
+  }
+
+  function teardownPanel(panel, message) {
+    closePanelResources(panel);
 
     var alert = document.createElement("div");
     alert.className =
@@ -194,6 +198,9 @@
         return;
       }
       hydrate(panel);
+    });
+    es.addEventListener("unsubscribed", function () {
+      es.close();
     });
     panel._eventSource = es;
   }
@@ -274,6 +281,16 @@
       panel._chartInitialized = true;
       initChart(panel);
     });
+  });
+
+  // Fires just before htmx swaps a chart panel out (e.g. the unsubscribe
+  // button's outerHTML swap) - close its EventSource/ResizeObserver first so
+  // removing the panel from the DOM doesn't leak an open SSE connection.
+  document.body.addEventListener("htmx:beforeSwap", function (evt) {
+    var target = evt.detail.target;
+    if (target && target.classList && target.classList.contains("chart-panel")) {
+      closePanelResources(target);
+    }
   });
 
   document.addEventListener("DOMContentLoaded", function () {

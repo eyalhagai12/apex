@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -50,6 +51,17 @@ func main() {
 		os.Exit(1)
 	}
 
+	const defaultBackfillDays = 365
+	backfillDays := defaultBackfillDays
+	if v := os.Getenv("BACKFILL_DAYS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			backfillDays = n
+		} else {
+			logger.Warn("invalid BACKFILL_DAYS, using default", slog.String("value", v), slog.Int("default", defaultBackfillDays))
+		}
+	}
+	backfillWindow := time.Duration(backfillDays) * 24 * time.Hour
+
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
@@ -86,7 +98,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	web.Mount(mux)
-	mdDash := mdweb.Mount(mux, logger, mkdata, ctx)
+	mdDash := mdweb.Mount(mux, logger, mkdata, ctx, backfillWindow)
 	stratweb.Mount(mux, logger, stratSvc)
 	dashboard.Mount(mux, logger, mdDash, stratSvc)
 	mux.Handle("/metrics", promhttp.Handler())
