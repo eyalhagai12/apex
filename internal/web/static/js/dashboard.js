@@ -79,6 +79,49 @@
     }
   }
 
+  // Strategy status dot classes, keyed by domain.Status string values -
+  // mirrors strategy/web/panel.templ's statusDot templ.
+  var STRATEGY_STATUS_DOT_CLASSES = {
+    active: "bg-primary animate-pulse",
+    error: "bg-danger",
+    pending: "border border-primary",
+    inactive: "border border-text-muted",
+  };
+
+  // Patches a strategy row's status dot/text/tooltip in place from an SSE
+  // "status" event payload ({id, status, lastError}), following the same
+  // "look up by data-* attribute, mutate in place" convention as
+  // updateTicker - no HTML swap involved.
+  function updateStrategyStatus(payload) {
+    var wrap = document.querySelector('[data-strategy-status="' + payload.id + '"]');
+    if (!wrap) {
+      return;
+    }
+    var dot = wrap.querySelector(".strategy-status-dot");
+    var text = wrap.querySelector(".strategy-status-text");
+    if (dot) {
+      dot.className =
+        "strategy-status-dot inline-block w-1.5 h-1.5 rounded-full " +
+        (STRATEGY_STATUS_DOT_CLASSES[payload.status] || STRATEGY_STATUS_DOT_CLASSES.inactive);
+    }
+    if (text) {
+      text.textContent = payload.status;
+    }
+    wrap.title = payload.lastError || "";
+  }
+
+  // Opens a single page-level EventSource for strategy status changes (not
+  // one per row - unlike chart panels, which each subscribe to a different
+  // market-data stream, the strategies list is one shared resource).
+  function connectStrategyEvents() {
+    var es = new EventSource("/web/strategies/events");
+    es.addEventListener("status", function (evt) {
+      try {
+        updateStrategyStatus(JSON.parse(evt.data));
+      } catch (e) {}
+    });
+  }
+
   function themeColor(name, fallback) {
     var v = getComputedStyle(document.documentElement)
       .getPropertyValue(name)
@@ -307,5 +350,11 @@
         existing.scrollIntoView({ behavior: "smooth", block: "center" });
       }
     });
+  });
+
+  document.addEventListener("DOMContentLoaded", function () {
+    if (document.getElementById("strategies-list")) {
+      connectStrategyEvents();
+    }
   });
 })();

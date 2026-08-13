@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -13,16 +14,27 @@ import (
 
 const maxUploadSize = 10 << 20 // 10MB
 
+// validNamePattern restricts strategy names to a safe character set. Name
+// now feeds directly into a real local filesystem path (domain.Strategy's
+// LocalPath/FileName, written to by Create) and a MinIO object key, so it
+// must not contain path separators or "..".
+var validNamePattern = regexp.MustCompile(`^[A-Za-z0-9 _-]+$`)
+
 type handlers struct {
 	svc *strategy.Service
 	log *slog.Logger
 }
 
-// Mount registers strategy's own htmx routes (create).
+// Mount registers strategy's own htmx routes (create, delete, live status)
+// and wires the service's status-change notifications into an SSE hub.
 func Mount(mux *http.ServeMux, log *slog.Logger, svc *strategy.Service) {
+	hub := newEventHub()
+	svc.SetNotifier(hub.Broadcast)
+
 	h := &handlers{svc: svc, log: log}
 	mux.HandleFunc("POST /web/strategies", h.handleCreate)
 	mux.HandleFunc("DELETE /web/strategies/{id}", h.handleDelete)
+	mux.HandleFunc("GET /web/strategies/events", hub.handleEvents)
 }
 
 func (h *handlers) handleCreate(w http.ResponseWriter, r *http.Request) {
@@ -36,6 +48,12 @@ func (h *handlers) handleCreate(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.FormValue("name"))
 	if name == "" {
 		if err := CreateError("name is required").Render(r.Context(), w); err != nil {
+			h.log.Error("render create error", slog.Any("error", err))
+		}
+		return
+	}
+	if !validNamePattern.MatchString(name) {
+		if err := CreateError("name may only contain letters, numbers, spaces, - and _").Render(r.Context(), w); err != nil {
 			h.log.Error("render create error", slog.Any("error", err))
 		}
 		return

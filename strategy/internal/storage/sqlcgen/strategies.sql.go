@@ -21,7 +21,7 @@ func (q *Queries) DeleteStrategy(ctx context.Context, id uuid.UUID) error {
 }
 
 const getStrategy = `-- name: GetStrategy :one
-SELECT id, name, status, version, identifier FROM strategies WHERE id = $1
+SELECT id, name, status, version, identifier, last_error FROM strategies WHERE id = $1
 `
 
 type GetStrategyRow struct {
@@ -30,6 +30,7 @@ type GetStrategyRow struct {
 	Status     string
 	Version    int64
 	Identifier string
+	LastError  string
 }
 
 func (q *Queries) GetStrategy(ctx context.Context, id uuid.UUID) (GetStrategyRow, error) {
@@ -41,12 +42,13 @@ func (q *Queries) GetStrategy(ctx context.Context, id uuid.UUID) (GetStrategyRow
 		&i.Status,
 		&i.Version,
 		&i.Identifier,
+		&i.LastError,
 	)
 	return i, err
 }
 
 const listStrategies = `-- name: ListStrategies :many
-SELECT id, name, status, version, identifier FROM strategies ORDER BY name
+SELECT id, name, status, version, identifier, last_error FROM strategies ORDER BY name
 `
 
 type ListStrategiesRow struct {
@@ -55,6 +57,7 @@ type ListStrategiesRow struct {
 	Status     string
 	Version    int64
 	Identifier string
+	LastError  string
 }
 
 func (q *Queries) ListStrategies(ctx context.Context) ([]ListStrategiesRow, error) {
@@ -72,6 +75,7 @@ func (q *Queries) ListStrategies(ctx context.Context) ([]ListStrategiesRow, erro
 			&i.Status,
 			&i.Version,
 			&i.Identifier,
+			&i.LastError,
 		); err != nil {
 			return nil, err
 		}
@@ -87,13 +91,14 @@ func (q *Queries) ListStrategies(ctx context.Context) ([]ListStrategiesRow, erro
 }
 
 const upsertStrategy = `-- name: UpsertStrategy :exec
-INSERT INTO strategies (id, name, status, version, identifier)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO strategies (id, name, status, version, identifier, last_error)
+VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (id) DO UPDATE SET
     name = excluded.name,
     status = excluded.status,
     version = excluded.version,
-    identifier = excluded.identifier
+    identifier = excluded.identifier,
+    last_error = excluded.last_error
 `
 
 type UpsertStrategyParams struct {
@@ -102,6 +107,7 @@ type UpsertStrategyParams struct {
 	Status     string
 	Version    int64
 	Identifier string
+	LastError  string
 }
 
 func (q *Queries) UpsertStrategy(ctx context.Context, arg UpsertStrategyParams) error {
@@ -111,6 +117,7 @@ func (q *Queries) UpsertStrategy(ctx context.Context, arg UpsertStrategyParams) 
 		arg.Status,
 		arg.Version,
 		arg.Identifier,
+		arg.LastError,
 	)
 	return err
 }

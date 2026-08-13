@@ -4,7 +4,10 @@ import (
 	"apex/internal/domain"
 	"bytes"
 	"context"
+	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 
 	minio "github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
@@ -84,10 +87,18 @@ func (mc *MinioClient) Download(ctx context.Context, path string) ([]byte, error
 }
 
 func (mc *MinioClient) DownloadToDisk(ctx context.Context, strategy *domain.Strategy) (string, error) {
-	path := path.Join(strategy.Name, strategy.FileName())
-	if err := mc.client.FGetObject(ctx, StrategyBucket, strategy.FileName(), path, minio.GetObjectOptions{}); err != nil {
+	// objectKey must match what Upload wrote it under - it previously used
+	// strategy.FileName() alone here, which doesn't match Upload's
+	// path.Join(strategy.Name, strategy.FileName()) key and would 404.
+	objectKey := path.Join(strategy.Name, strategy.FileName())
+	localPath := strategy.LocalPath()
+
+	if err := os.MkdirAll(filepath.Dir(localPath), 0o755); err != nil {
+		return "", fmt.Errorf("create local strategy dir: %w", err)
+	}
+	if err := mc.client.FGetObject(ctx, StrategyBucket, objectKey, localPath, minio.GetObjectOptions{}); err != nil {
 		return "", err
 	}
 
-	return path, nil
+	return localPath, nil
 }
