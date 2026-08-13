@@ -1,21 +1,32 @@
 package web
 
 templ ChartPanel(symbol string, tf string) {
-	<div class="chart-panel bg-surface border border-border rounded-lg p-6 shadow-sm" id={ "chart-panel-" + symbol } data-symbol={ symbol } data-timeframe={ tf }>
-		<div class="text-lg font-semibold mb-2 flex items-center justify-between gap-2">
-			<span>{ symbol }</span>
-			<select class="interval-select px-2 py-1 border border-border rounded-md bg-surface text-text text-sm focus:outline-none focus:border-primary focus:ring-2 focus:ring-focus-ring transition-colors">
-				<option value="1Min" selected?={ tf == "1Min" }>1 Minute</option>
-				<option value="5Min" selected?={ tf == "5Min" }>5 Minutes</option>
-				<option value="15Min" selected?={ tf == "15Min" }>15 Minutes</option>
-				<option value="1H" selected?={ tf == "1H" }>1 Hour</option>
-				<option value="1D" selected?={ tf == "1D" }>1 Day</option>
-			</select>
+	<div class="chart-panel bg-surface border border-border rounded-lg overflow-hidden" id={ "chart-panel-" + symbol } data-symbol={ symbol } data-timeframe={ tf }>
+		<div class="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-border">
+			<span class="font-semibold tabular-nums tracking-wide">{ symbol }</span>
+			<div class="flex items-center gap-2">
+				<select class="interval-select px-2 py-1 border border-border rounded-md bg-bg text-text-muted text-xs focus:outline-none focus:border-primary focus:ring-2 focus:ring-focus-ring transition-colors">
+					<option value="1Min" selected?={ tf == "1Min" }>1 Minute</option>
+					<option value="5Min" selected?={ tf == "5Min" }>5 Minutes</option>
+					<option value="15Min" selected?={ tf == "15Min" }>15 Minutes</option>
+					<option value="1H" selected?={ tf == "1H" }>1 Hour</option>
+					<option value="1D" selected?={ tf == "1D" }>1 Day</option>
+				</select>
+				<button
+					type="button"
+					class="flex items-center justify-center w-6 h-6 rounded-md text-danger hover:bg-danger/10 transition-colors"
+					aria-label={ "Unsubscribe " + symbol }
+					hx-delete={ "/web/subscribe/" + symbol }
+					hx-target={ "#chart-panel-" + symbol }
+					hx-swap="outerHTML swap:0.5s"
+					hx-confirm={ "Unsubscribe from " + symbol + "? This deletes its stored bars." }
+				>&times;</button>
+			</div>
 		</div>
 		<div class="chart-container w-full h-[480px] relative"></div>
 	</div>
 }
 
 templ SubscribeError(message string) {
-	<div class="px-4 py-2 rounded-md text-sm border border-red-500 bg-red-50 text-red-700">{ message }</div>
+	<div class="px-4 py-2 rounded-md text-sm border border-danger/40 bg-danger/10 text-danger">{ message }</div>
 }

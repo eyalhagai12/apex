@@ -1,0 +1,43 @@
+package web
+
+import "apex/internal/domain"
+
+templ Ticker(active []domain.Subscription) {
+	<div id="ticker-strip" class="ticker-wrap group w-full overflow-hidden bg-surface border-b border-border">
+		@tickerBody(active)
+	</div>
+}
+
+// TickerOOB re-renders the ticker strip as an htmx out-of-band swap, matched
+// into the live page by the "ticker-strip" id set on Ticker's wrapper div.
+// Used by handleUnsubscribe so the strip drops a symbol immediately, without
+// waiting for a full page reload.
+templ TickerOOB(active []domain.Subscription) {
+	<div id="ticker-strip" hx-swap-oob="true" class="ticker-wrap group w-full overflow-hidden bg-surface border-b border-border">
+		@tickerBody(active)
+	</div>
+}
+
+templ tickerBody(active []domain.Subscription) {
+	if len(active) == 0 {
+		<div class="px-5 py-2.5 text-sm text-text-muted">no symbols subscribed — add one below</div>
+	} else {
+		<div class="flex w-max animate-ticker-scroll group-hover:[animation-play-state:paused]">
+			@tickerCells(active)
+			@tickerCells(active)
+		</div>
+	}
+}
+
+templ tickerCells(active []domain.Subscription) {
+	<div class="flex">
+		for _, s := range active {
+			<div class="flex items-center gap-2 px-5 py-2.5 whitespace-nowrap border-r border-border" data-ticker-symbol={ s.Symbol }>
+				<span class="inline-block w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
+				<span class="font-semibold tracking-wide">{ s.Symbol }</span>
+				<span class="tabular-nums" data-ticker-price={ s.Symbol }>—</span>
+				<span class="tabular-nums text-sm text-text-muted" data-ticker-chg={ s.Symbol }>—</span>
+			</div>
+		}
+	</div>
+}

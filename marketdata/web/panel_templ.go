@@ -31,7 +31,7 @@ func Panel(active []domain.Subscription) templ.Component {
 			templ_7745c5c3_Var1 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<form id=\"subscribe-form\" class=\"flex items-end gap-4 flex-wrap my-6\" hx-post=\"/web/subscribe\" hx-target=\"#charts\" hx-swap=\"beforeend\"><div class=\"flex flex-col gap-1\"><label class=\"text-sm font-medium text-text-muted\" for=\"symbol\">Symbol</label> <input class=\"px-4 py-2 border border-border rounded-md bg-surface text-text text-sm placeholder:text-text-muted focus:outline-none focus:border-primary focus:ring-2 focus:ring-focus-ring transition-colors\" type=\"text\" id=\"symbol\" name=\"symbol\" placeholder=\"AAPL\" maxlength=\"10\" autocomplete=\"off\" required></div><button class=\"inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md text-sm font-medium leading-none whitespace-nowrap bg-primary text-primary-text hover:bg-primary-hover disabled:opacity-60 disabled:cursor-not-allowed transition-colors\" type=\"submit\">Subscribe</button></form><div id=\"charts\" class=\"grid grid-cols-[repeat(auto-fill,minmax(480px,1fr))] gap-6\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"flex flex-col gap-5\"><div class=\"flex items-center gap-3.5 flex-wrap\"><span class=\"text-xs font-semibold uppercase tracking-widest text-text-muted whitespace-nowrap\">Market Data</span> <span class=\"flex-1 h-px bg-border\"></span><form id=\"subscribe-form\" class=\"flex items-center gap-2\" hx-post=\"/web/subscribe\" hx-target=\"#charts\" hx-swap=\"beforeend\"><span class=\"text-primary font-semibold\" aria-hidden=\"true\">&gt;</span> <input class=\"w-28 px-2.5 py-1.5 border border-border rounded-md bg-bg text-text text-sm placeholder:text-text-muted focus:outline-none focus:border-primary focus:ring-2 focus:ring-focus-ring transition-colors\" type=\"text\" id=\"symbol\" name=\"symbol\" aria-label=\"Symbol\" placeholder=\"symbol\" maxlength=\"10\" autocomplete=\"off\" required> <button class=\"inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold uppercase tracking-wide leading-none whitespace-nowrap bg-primary text-primary-text hover:bg-primary-hover disabled:opacity-60 disabled:cursor-not-allowed transition-colors\" type=\"submit\">Subscribe</button></form></div><div id=\"charts\" class=\"grid grid-cols-[repeat(auto-fill,minmax(480px,1fr))] gap-4\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -41,7 +41,7 @@ func Panel(active []domain.Subscription) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</div></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

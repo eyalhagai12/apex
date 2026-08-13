@@ -26,6 +26,7 @@ type marketDataStorage interface {
 	ListAggregated(context.Context, string, string) ([]domain.Bar, error)
 	SaveSubscription(context.Context, string) error
 	DeleteSubscription(context.Context, string) error
+	DeleteBarsBySymbol(context.Context, string) error
 	ListSubscriptions(context.Context) ([]domain.Subscription, error)
 }
 
@@ -91,11 +92,26 @@ func (m *Module) Subscribe(ctx context.Context, symbol string, onBar func(domain
 	})
 }
 
+// Unsubscribe stops live streaming for symbol, deletes its persisted
+// subscription row, and deletes all of its stored bars. A provider-side
+// unsubscribe failure (e.g. the stream was already dead) is logged but does
+// not block DB cleanup; a failure to delete the subscription row does abort
+// before bars are touched, since a lingering subscription row would cause
+// restoreSubscriptions to resume the symbol on the next restart.
+//
+// Bar deletion here is unconditional and provisional - for now, unsubscribe
+// always wipes history; a future retention policy could change or skip this
+// without touching the rest of Unsubscribe, since it's isolated in its own
+// barStorage.DeleteBarsBySymbol call.
 func (m *Module) Unsubscribe(ctx context.Context, symbol string) error {
 	if err := m.provider.Unsubscribe(ctx, symbol); err != nil {
+		m.log.Warn("provider unsubscribe failed, continuing with cleanup",
+			slog.String("symbol", symbol), slog.Any("error", err))
+	}
+	if err := m.barStorage.DeleteSubscription(ctx, symbol); err != nil {
 		return err
 	}
-	return m.barStorage.DeleteSubscription(ctx, symbol)
+	return m.barStorage.DeleteBarsBySymbol(ctx, symbol)
 }
 
 // ListSubscriptions returns every symbol/timeframe pair currently persisted

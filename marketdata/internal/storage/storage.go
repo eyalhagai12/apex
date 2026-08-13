@@ -136,6 +136,14 @@ func (br *MarketDataRepository) DeleteSubscription(ctx context.Context, symbol s
 	return br.queries.DeleteSubscription(ctx, symbol)
 }
 
+// DeleteBarsBySymbol permanently deletes all stored bars for symbol. Called
+// on unsubscribe; kept as its own distinctly-named method (rather than
+// folded into DeleteSubscription) so a future retention policy can replace
+// just this call site without touching subscription-deletion semantics.
+func (br *MarketDataRepository) DeleteBarsBySymbol(ctx context.Context, symbol string) error {
+	return br.queries.DeleteBarsBySymbol(ctx, symbol)
+}
+
 func (br *MarketDataRepository) ListSubscriptions(ctx context.Context) ([]domain.Subscription, error) {
 	symbols, err := br.queries.ListSubscriptions(ctx)
 	if err != nil {

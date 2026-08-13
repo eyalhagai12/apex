@@ -21,6 +21,10 @@ import (
 // client's fetch/htmx swap is a no-op and no duplicate panel is added.
 var errAlreadySubscribed = errors.New("already subscribed")
 
+// errNotSubscribed is returned by Unsubscribe when symbol has no active
+// subscription to remove.
+var errNotSubscribed = errors.New("not subscribed")
+
 type sseEvent struct {
 	name string
 	data []byte
@@ -95,18 +99,23 @@ type Dashboard struct {
 	log    *slog.Logger
 	ctx    context.Context // server-lifetime base context, not any single request's
 
+	backfillWindow time.Duration
+
 	mu   sync.Mutex
 	subs map[string]*liveSub
 }
 
-// Mount registers marketdata's own htmx routes (subscribe, SSE, bars) and
-// returns the Dashboard handle so a composition root can pull the active
-// subscription list to render alongside other domains' fragments.
-func Mount(mux *http.ServeMux, log *slog.Logger, mkdata *marketdata.Module, baseCtx context.Context) *Dashboard {
-	d := &Dashboard{mkdata: mkdata, log: log, ctx: baseCtx, subs: make(map[string]*liveSub)}
+// Mount registers marketdata's own htmx routes (subscribe, unsubscribe, SSE,
+// bars) and returns the Dashboard handle so a composition root can pull the
+// active subscription list to render alongside other domains' fragments.
+// backfillWindow controls how far back a new subscription's async historical
+// backfill reaches (see getOrCreate).
+func Mount(mux *http.ServeMux, log *slog.Logger, mkdata *marketdata.Module, baseCtx context.Context, backfillWindow time.Duration) *Dashboard {
+	d := &Dashboard{mkdata: mkdata, log: log, ctx: baseCtx, subs: make(map[string]*liveSub), backfillWindow: backfillWindow}
 	d.restoreSubscriptions()
 
 	mux.HandleFunc("POST /web/subscribe", d.handleSubscribe)
+	mux.HandleFunc("DELETE /web/subscribe/{symbol}", d.handleUnsubscribe)
 	mux.HandleFunc("GET /web/events", d.handleEvents)
 	mux.HandleFunc("GET /web/bars", d.handleBars)
 
@@ -161,22 +170,44 @@ func (d *Dashboard) startLiveSubscription(symbol string) (*liveSub, context.Cont
 	return sub, subCtx, nil
 }
 
-// teardown removes symbol/tf from d.subs and unsubscribes it - used when a
-// subscription turns out to be for a symbol with no data (bad ticker or
-// genuinely empty range), so it doesn't linger as a dead live subscription or
-// get restored again on the next restart. Unsubscribe runs on d.ctx, not
-// sub's own subCtx, since sub.cancel() (called last) would otherwise make
-// that context dead before Unsubscribe's DB/provider calls complete.
-func (d *Dashboard) teardown(symbol string, sub *liveSub) {
-	key := symbol
+// teardown removes symbol from d.subs and unsubscribes it (deleting its
+// persisted subscription and stored bars) - used both when a subscription
+// turns out to be for a symbol with no data (bad ticker or genuinely empty
+// range) and for a user-initiated Unsubscribe, so it doesn't linger as a dead
+// live subscription or get restored again on the next restart.
+//
+// It broadcasts a terminal "unsubscribed" SSE event before removing sub from
+// d.subs, so any browser tab with an open EventSource for symbol closes it
+// instead of going silently idle - handleEvents' serving loop only observes
+// the request's own context, not sub's internal subCtx, so nothing else
+// would prompt already-open connections to close.
+//
+// Module.Unsubscribe runs on d.ctx, not sub's own subCtx, since sub.cancel()
+// (called last) would otherwise make that context dead before Unsubscribe's
+// DB/provider calls complete.
+func (d *Dashboard) teardown(symbol string, sub *liveSub) error {
+	sub.broadcast("unsubscribed", nil)
+
 	d.mu.Lock()
-	delete(d.subs, key)
+	delete(d.subs, symbol)
 	d.mu.Unlock()
 
-	if err := d.mkdata.Unsubscribe(d.ctx, symbol); err != nil {
-		d.log.Error("teardown unsubscribe", slog.String("symbol", symbol), slog.Any("error", err))
-	}
+	err := d.mkdata.Unsubscribe(d.ctx, symbol)
 	sub.cancel()
+	return err
+}
+
+// Unsubscribe removes symbol's active subscription, if any, tearing down its
+// live stream and deleting its persisted subscription row and stored bars.
+// Returns errNotSubscribed if symbol has no active subscription.
+func (d *Dashboard) Unsubscribe(symbol string) error {
+	d.mu.Lock()
+	sub, ok := d.subs[symbol]
+	d.mu.Unlock()
+	if !ok {
+		return errNotSubscribed
+	}
+	return d.teardown(symbol, sub)
 }
 
 // restoreSubscriptions re-establishes live streaming for every subscription
@@ -220,9 +251,9 @@ func (d *Dashboard) restoreSubscriptions() {
 }
 
 // getOrCreate starts a new subscription for symbol/tf: live streaming
-// immediately, plus an async one-year backfill in the background. If
-// symbol/tf is already subscribed, it returns errAlreadySubscribed instead of
-// touching the existing subscription.
+// immediately, plus an async historical backfill (covering d.backfillWindow)
+// in the background. If symbol/tf is already subscribed, it returns
+// errAlreadySubscribed instead of touching the existing subscription.
 func (d *Dashboard) getOrCreate(symbol string) (*liveSub, error) {
 	key := symbol
 
@@ -239,7 +270,7 @@ func (d *Dashboard) getOrCreate(symbol string) (*liveSub, error) {
 	}
 
 	end := time.Now()
-	start := end.AddDate(-1, 0, 0)
+	start := end.Add(-d.backfillWindow)
 	d.mkdata.Backfill(subCtx, symbol, start, end, func(res marketdata.BackfillResult) {
 		errStr := ""
 		if res.Err != nil {
@@ -250,7 +281,9 @@ func (d *Dashboard) getOrCreate(symbol string) (*liveSub, error) {
 			sub.broadcast("backfill_complete", data)
 		}
 		if res.Err != nil {
-			d.teardown(symbol, sub)
+			if err := d.teardown(symbol, sub); err != nil {
+				d.log.Error("teardown after failed backfill", slog.String("symbol", symbol), slog.Any("error", err))
+			}
 		}
 	})
 
@@ -291,6 +324,30 @@ func (d *Dashboard) handleSubscribe(w http.ResponseWriter, r *http.Request) {
 
 	if err := ChartPanel(symbol, "1Min").Render(r.Context(), w); err != nil {
 		d.log.Error("render chart panel", slog.Any("error", err))
+	}
+}
+
+// handleUnsubscribe removes symbol's active subscription (deleting its
+// persisted subscription row and stored bars) and, on success, renders an
+// htmx out-of-band update for the ticker strip so it drops the symbol
+// immediately. It never returns a 2xx unless the unsubscribe actually
+// succeeded, so the client's hx-swap only removes the chart panel when the
+// underlying state was actually removed.
+func (d *Dashboard) handleUnsubscribe(w http.ResponseWriter, r *http.Request) {
+	symbol := strings.ToUpper(strings.TrimSpace(r.PathValue("symbol")))
+
+	if err := d.Unsubscribe(symbol); err != nil {
+		if errors.Is(err, errNotSubscribed) {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		d.log.Error("unsubscribe", slog.String("symbol", symbol), slog.Any("error", err))
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	if err := TickerOOB(d.Active()).Render(r.Context(), w); err != nil {
+		d.log.Error("render ticker oob", slog.Any("error", err))
 	}
 }
 

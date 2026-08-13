@@ -42,3 +42,6 @@ FROM bars
 WHERE symbol = @symbol
 GROUP BY bucket, symbol
 ORDER BY bucket ASC;
+
+-- name: DeleteBarsBySymbol :exec
+DELETE FROM bars WHERE symbol = $1;
