@@ -1,0 +1,7 @@
+# Core "standard" dependency profile - see strategy/process/profiles.go and
+# designs/features/strategy_wrapper.md Step 7. Installed into
+# venvs/standard by `make venvs`.
+numpy
+pandas
+matplotlib
+requests

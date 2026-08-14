@@ -1,0 +1,8 @@
+# TA-Lib kept separate from requirements-standard.txt: on Windows it commonly
+# needs a prebuilt wheel rather than a plain PyPI sdist build (no bundled C
+# library), so `make venvs` installs it as a best-effort second step that
+# doesn't fail the rest of the standard profile if it doesn't resolve. If it
+# fails, download a matching wheel from
+# https://github.com/cgohlke/talib-build/releases (or similar) and
+# `venvs\standard\Scripts\pip install <wheel file>` manually.
+TA-Lib

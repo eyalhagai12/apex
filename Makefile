@@ -8,7 +8,7 @@ DB_DSN := postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@localhost:$(POSTGRES_
 TAILWIND_VERSION ?= 4.3.3
 TAILWIND_BIN := tools/tailwindcss.exe
 
-.PHONY: run dev templ setup teardown migrate-up migrate-down migrate-create dev templ reboot-setup tailwindcss-install css css-watch sqlc
+.PHONY: run dev templ setup teardown migrate-up migrate-down migrate-create dev templ reboot-setup tailwindcss-install css css-watch sqlc venvs
 
 run:
 	go run ./cmd/server
@@ -47,3 +47,13 @@ migrate-create:
 	go tool goose -dir migrations create $(name) sql
 
 reboot-setup: teardown setup migrate-up
+
+# venvs builds the "standard" strategy dependency profile venv (see
+# strategy/process/profiles.go). TA-Lib is installed as a separate,
+# best-effort step (see requirements-standard-talib.txt) so a missing
+# prebuilt wheel for it doesn't abort the rest of the profile.
+venvs:
+	@if not exist venvs\standard python -m venv venvs\standard
+	venvs\standard\Scripts\pip install --upgrade pip
+	venvs\standard\Scripts\pip install -r py_strategies\requirements-standard.txt
+	-venvs\standard\Scripts\pip install -r py_strategies\requirements-standard-talib.txt

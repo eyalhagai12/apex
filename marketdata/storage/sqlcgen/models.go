@@ -5,6 +5,7 @@
 package sqlcgen
 
 import (
+	"database/sql"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,13 +22,23 @@ type Bar struct {
 }
 
 type Strategy struct {
-	ID         uuid.UUID
-	Name       string
-	Status     string
-	Version    int64
-	Identifier string
-	CreatedAt  time.Time
-	LastError  string
+	ID           uuid.UUID
+	Name         string
+	Status       string
+	Version      int64
+	Identifier   string
+	CreatedAt    time.Time
+	LastError    string
+	Profile      string
+	Token        string
+	LastSignal   string
+	LastSignalAt sql.NullTime
+}
+
+type StrategySubscription struct {
+	StrategyID uuid.UUID
+	Symbol     string
+	Timeframe  string
 }
 
 type Subscription struct {

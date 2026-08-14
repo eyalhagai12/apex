@@ -2,12 +2,12 @@ package clients
 
 import (
 	"apex/strategy/domain"
+	"apex/strategy/pywrapper"
 	"bytes"
 	"context"
 	"fmt"
 	"os"
 	"path"
-	"path/filepath"
 
 	minio "github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
@@ -86,19 +86,26 @@ func (mc *MinioClient) Download(ctx context.Context, path string) ([]byte, error
 	return buf.Bytes(), nil
 }
 
+// DownloadToDisk fetches the uploaded user code to strategy.UserCodePath()
+// and (re)materializes the static wrapper.py next to it (see
+// strategy/pywrapper), returning strategy.WrapperPath() - what the deployer
+// actually execs.
 func (mc *MinioClient) DownloadToDisk(ctx context.Context, strategy *domain.Strategy) (string, error) {
 	// objectKey must match what Upload wrote it under - it previously used
 	// strategy.FileName() alone here, which doesn't match Upload's
 	// path.Join(strategy.Name, strategy.FileName()) key and would 404.
 	objectKey := path.Join(strategy.Name, strategy.FileName())
-	localPath := strategy.LocalPath()
+	userPath := strategy.UserCodePath()
 
-	if err := os.MkdirAll(filepath.Dir(localPath), 0o755); err != nil {
+	if err := os.MkdirAll(strategy.LocalDir(), 0o755); err != nil {
 		return "", fmt.Errorf("create local strategy dir: %w", err)
 	}
-	if err := mc.client.FGetObject(ctx, StrategyBucket, objectKey, localPath, minio.GetObjectOptions{}); err != nil {
+	if err := mc.client.FGetObject(ctx, StrategyBucket, objectKey, userPath, minio.GetObjectOptions{}); err != nil {
 		return "", err
 	}
+	if _, err := pywrapper.WriteTo(strategy.LocalDir()); err != nil {
+		return "", fmt.Errorf("write strategy wrapper: %w", err)
+	}
 
-	return localPath, nil
+	return strategy.WrapperPath(), nil
 }

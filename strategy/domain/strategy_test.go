@@ -2,6 +2,7 @@ package domain
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -60,6 +61,23 @@ func TestStrategy_Stopped(t *testing.T) {
 	}
 	if s.LastError != "" {
 		t.Errorf("LastError = %q, want cleared", s.LastError)
+	}
+	if event.ID != s.ID {
+		t.Errorf("event.ID = %v, want %v", event.ID, s.ID)
+	}
+}
+
+func TestStrategy_ReceivedSignal(t *testing.T) {
+	s := newTestStrategy()
+	at := time.Now()
+
+	event := s.ReceivedSignal("buy", at)
+
+	if s.LastSignal != "buy" {
+		t.Errorf("LastSignal = %q, want %q", s.LastSignal, "buy")
+	}
+	if s.LastSignalAt == nil || !s.LastSignalAt.Equal(at) {
+		t.Errorf("LastSignalAt = %v, want %v", s.LastSignalAt, at)
 	}
 	if event.ID != s.ID {
 		t.Errorf("event.ID = %v, want %v", event.ID, s.ID)

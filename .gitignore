@@ -38,3 +38,6 @@ build-errors.log
 # Tailwind CLI binary and generated CSS (regenerated via `make css`)
 tools/
 web/static/css/app.css
+
+# Strategy dependency profile venvs (built via `make venvs`)
+venvs/

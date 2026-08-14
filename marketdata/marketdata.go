@@ -1,9 +1,11 @@
 package marketdata
 
 import (
+	"apex/eventbus"
 	"apex/marketdata/domain"
 	"apex/marketdata/providers"
 	"apex/marketdata/storage"
+	"apex/marketevents"
 	"apex/metrics"
 	"context"
 	"database/sql"
@@ -24,6 +26,8 @@ type marketDataStorage interface {
 	StoreBars(context.Context, []domain.Bar) error
 	List(context.Context, string) ([]domain.Bar, error)
 	ListAggregated(context.Context, string, string) ([]domain.Bar, error)
+	ListRecent(ctx context.Context, symbol string, limit int) ([]domain.Bar, error)
+	ListAggregatedRecent(ctx context.Context, symbol, bucket string, limit int) ([]domain.Bar, error)
 	SaveSubscription(context.Context, string) error
 	DeleteSubscription(context.Context, string) error
 	DeleteBarsBySymbol(context.Context, string) error
@@ -51,9 +55,10 @@ type Module struct {
 
 	log   *slog.Logger
 	errgp *errgroup.Group
+	bus   *eventbus.Bus
 }
 
-func New(ctx context.Context, db *sql.DB, log *slog.Logger, key, secret string) (*Module, error) {
+func New(ctx context.Context, db *sql.DB, log *slog.Logger, key, secret string, bus *eventbus.Bus) (*Module, error) {
 	provider, err := providers.NewAlpacaProvider(ctx, key, secret)
 	if err != nil {
 		return nil, err
@@ -64,6 +69,7 @@ func New(ctx context.Context, db *sql.DB, log *slog.Logger, key, secret string) 
 		provider:   provider,
 		log:        log,
 		errgp:      &errgroup.Group{},
+		bus:        bus,
 	}, nil
 }
 
@@ -85,6 +91,7 @@ func (m *Module) Subscribe(ctx context.Context, symbol string, onBar func(domain
 			return err
 		}
 		metrics.BarsStreamed.WithLabelValues(symbol).Inc()
+		eventbus.Publish(m.bus, marketevents.BarIngested{Symbol: bar.Symbol, Time: bar.Time})
 		if onBar != nil {
 			onBar(bar)
 		}
@@ -189,4 +196,18 @@ func (m *Module) ListBars(ctx context.Context, symbol, interval string) ([]domai
 		return nil, fmt.Errorf("%w: %q", ErrUnsupportedInterval, interval)
 	}
 	return m.barStorage.ListAggregated(ctx, symbol, bucket)
+}
+
+// ListRecentBars is ListBars' limited counterpart, for callers (the
+// internal bars API used by strategy wrapper processes) that want only the
+// most recent n bars rather than the whole stored history.
+func (m *Module) ListRecentBars(ctx context.Context, symbol, interval string, limit int) ([]domain.Bar, error) {
+	if interval == "" || interval == "1Min" {
+		return m.barStorage.ListRecent(ctx, symbol, limit)
+	}
+	bucket, ok := intervalBuckets[interval]
+	if !ok {
+		return nil, fmt.Errorf("%w: %q", ErrUnsupportedInterval, interval)
+	}
+	return m.barStorage.ListAggregatedRecent(ctx, symbol, bucket, limit)
 }

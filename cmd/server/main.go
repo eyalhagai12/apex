@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -18,8 +19,11 @@ import (
 	"apex/httputil"
 	"apex/logging"
 	"apex/marketdata"
+	mdapi "apex/marketdata/api"
 	mdweb "apex/marketdata/web"
+	"apex/marketevents"
 	"apex/strategy"
+	stratruntime "apex/strategy/runtime"
 	stratweb "apex/strategy/web"
 	"apex/web"
 
@@ -63,6 +67,20 @@ func main() {
 	}
 	backfillWindow := time.Duration(backfillDays) * 24 * time.Hour
 
+	addr := os.Getenv("SERVER_ADDR")
+	if addr == "" {
+		addr = ":8080"
+	}
+	// apiBase is handed to every deployed strategy process as
+	// APEX_API_BASE - always loopback, regardless of what host addr binds
+	// to, since the internal API is only ever called by same-box child
+	// processes (see httputil.RequireLoopback).
+	_, apiPort, err := net.SplitHostPort(addr)
+	if err != nil {
+		apiPort = "8080"
+	}
+	apiBase := "http://127.0.0.1:" + apiPort + "/internal"
+
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
@@ -84,38 +102,45 @@ func main() {
 	logger.Info("database connected")
 
 	// bus decouples marketdata and strategy from each other and from their
-	// own web layers - published events carry only an ID, so a subscriber
-	// pulls current state itself rather than trusting a payload that could
-	// be stale by the time it runs. Only strategy publishes to it today;
-	// marketdata gets the same instance so wiring it in later doesn't
-	// require touching main.go again.
+	// own web layers - published events carry only an ID (except
+	// marketevents.BarIngested/domain.TriggerReady, which are point-in-time
+	// pushes with nothing to pull later - see their doc comments), so a
+	// subscriber otherwise pulls current state itself rather than trusting
+	// a payload that could be stale by the time it runs.
 	bus := eventbus.New(logger)
 
-	mkdata, err := marketdata.New(ctx, db, logger, apcaKeyID, apcaSecretKey)
+	mkdata, err := marketdata.New(ctx, db, logger, apcaKeyID, apcaSecretKey, bus)
 	if err != nil {
 		logger.Error("init marketdata module", slog.Any("error", err))
 		os.Exit(1)
 	}
 	logger.Info("marketdata module ready")
 
-	stratSvc, err := strategy.New(db, logger, bus)
+	stratSvc, err := strategy.New(db, logger, bus, apiBase)
 	if err != nil {
 		logger.Error("init strategy module", slog.Any("error", err))
 		os.Exit(1)
 	}
 	logger.Info("strategy module ready")
 
+	// Wires marketdata's live bar ingest to strategy's trigger dispatcher -
+	// the only place these two modules' behavior is connected, kept at this
+	// composition point rather than inside either module (see CLAUDE.md's
+	// package layout: nothing is shared between marketdata and strategy
+	// except plain cross-cutting packages like eventbus/marketevents).
+	eventbus.Subscribe(bus, func(e marketevents.BarIngested) error {
+		stratSvc.HandleBar(context.Background(), e.Symbol, e.Time)
+		return nil
+	})
+
 	mux := http.NewServeMux()
 	web.Mount(mux)
 	mdDash := mdweb.Mount(mux, logger, mkdata, ctx, backfillWindow)
+	mdapi.Mount(mux, logger, mkdata)
 	stratweb.Mount(mux, logger, stratSvc, bus)
+	stratruntime.Mount(mux, logger, stratSvc, bus)
 	dashboard.Mount(mux, logger, mdDash, stratSvc)
 	mux.Handle("/metrics", promhttp.Handler())
-
-	addr := os.Getenv("SERVER_ADDR")
-	if addr == "" {
-		addr = ":8080"
-	}
 
 	srv := &http.Server{Addr: addr, Handler: httputil.LogRoutes(requestLogger, mux)}
 

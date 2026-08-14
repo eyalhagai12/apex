@@ -4,7 +4,9 @@ import (
 	"apex/eventbus"
 	"apex/strategy"
 	"apex/strategy/domain"
+	"apex/strategy/process"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -19,9 +21,43 @@ const maxUploadSize = 10 << 20 // 10MB
 
 // validNamePattern restricts strategy names to a safe character set. Name
 // now feeds directly into a real local filesystem path (domain.Strategy's
-// LocalPath/FileName, written to by Create) and a MinIO object key, so it
+// LocalDir/FileName, written to by Create) and a MinIO object key, so it
 // must not contain path separators or "..".
 var validNamePattern = regexp.MustCompile(`^[A-Za-z0-9 _-]+$`)
+
+// validTimeframes is duplicated here rather than imported from marketdata -
+// per CLAUDE.md, nothing is shared between marketdata and strategy except
+// the plain cross-cutting packages at the repo root, and this is exactly
+// the set marketdata's own ListBars/ListRecentBars accept.
+var validTimeframes = map[string]struct{}{
+	"1Min": {}, "5Min": {}, "15Min": {}, "1H": {}, "1D": {},
+}
+
+// parseSubscriptions parses the create form's "subscriptions" field, e.g.
+// "AAPL:1Min, MSFT:5Min", into the (symbol, timeframe) pairs Create takes.
+func parseSubscriptions(raw string) ([]domain.Subscription, error) {
+	var subs []domain.Subscription
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		symbol, timeframe, ok := strings.Cut(part, ":")
+		symbol = strings.ToUpper(strings.TrimSpace(symbol))
+		timeframe = strings.TrimSpace(timeframe)
+		if !ok || symbol == "" || timeframe == "" {
+			return nil, fmt.Errorf("invalid subscription %q, expected SYMBOL:TIMEFRAME", part)
+		}
+		if _, ok := validTimeframes[timeframe]; !ok {
+			return nil, fmt.Errorf("unsupported timeframe %q in %q", timeframe, part)
+		}
+		subs = append(subs, domain.Subscription{Symbol: symbol, Timeframe: timeframe})
+	}
+	if len(subs) == 0 {
+		return nil, errors.New("at least one subscription is required, e.g. AAPL:1Min")
+	}
+	return subs, nil
+}
 
 type handlers struct {
 	svc *strategy.Service
@@ -77,6 +113,25 @@ func (h *handlers) handleCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	subscriptions, err := parseSubscriptions(r.FormValue("subscriptions"))
+	if err != nil {
+		if renderErr := CreateError(err.Error()).Render(r.Context(), w); renderErr != nil {
+			h.log.Error("render create error", slog.Any("error", renderErr))
+		}
+		return
+	}
+
+	profile := strings.TrimSpace(r.FormValue("profile"))
+	if profile == "" {
+		profile = "standard"
+	}
+	if !process.IsKnownProfile(profile) {
+		if renderErr := CreateError(fmt.Sprintf("unsupported profile %q", profile)).Render(r.Context(), w); renderErr != nil {
+			h.log.Error("render create error", slog.Any("error", renderErr))
+		}
+		return
+	}
+
 	file, _, err := r.FormFile("file")
 	if err != nil {
 		if renderErr := CreateError("strategy file is required").Render(r.Context(), w); renderErr != nil {
@@ -95,7 +150,7 @@ func (h *handlers) handleCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s, err := h.svc.Create(r.Context(), name, code)
+	s, err := h.svc.Create(r.Context(), name, code, subscriptions, profile)
 	if err != nil {
 		h.log.Error("create strategy", slog.String("name", name), slog.Any("error", err))
 		if renderErr := CreateError(fmt.Sprintf("failed to create %s: %v", name, err)).Render(r.Context(), w); renderErr != nil {

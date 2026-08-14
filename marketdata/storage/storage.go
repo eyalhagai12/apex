@@ -83,6 +83,61 @@ func (br *MarketDataRepository) ListAggregated(ctx context.Context, symbol, buck
 	return bars, nil
 }
 
+// ListRecent returns the most recent limit stored 1-minute bars for symbol,
+// in chronological order (oldest first) - the shape strategy code expects
+// to build an ndarray from. The underlying query orders DESC to get the
+// tail efficiently via LIMIT, so the result is reversed here.
+func (br *MarketDataRepository) ListRecent(ctx context.Context, symbol string, limit int) ([]domain.Bar, error) {
+	rows, err := br.queries.ListBarsBySymbolLimit(ctx, sqlcgen.ListBarsBySymbolLimitParams{
+		Symbol: symbol,
+		Lim:    int64(limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	bars := make([]domain.Bar, len(rows))
+	for i, row := range rows {
+		bars[len(rows)-1-i] = domain.Bar{
+			Time:   row.Time,
+			Symbol: row.Symbol,
+			High:   row.High,
+			Open:   row.Open,
+			Low:    row.Low,
+			Close:  row.Close,
+			Volume: uint64(row.Volume),
+		}
+	}
+	return bars, nil
+}
+
+// ListAggregatedRecent is ListAggregated's limited counterpart - see
+// ListRecent for the ordering note.
+func (br *MarketDataRepository) ListAggregatedRecent(ctx context.Context, symbol, bucket string, limit int) ([]domain.Bar, error) {
+	rows, err := br.queries.ListAggregatedBarsLimit(ctx, sqlcgen.ListAggregatedBarsLimitParams{
+		Bucket: bucket,
+		Symbol: symbol,
+		Lim:    int64(limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	bars := make([]domain.Bar, len(rows))
+	for i, row := range rows {
+		bars[len(rows)-1-i] = domain.Bar{
+			Time:   row.Bucket,
+			Symbol: row.Symbol,
+			High:   row.High,
+			Open:   row.Open,
+			Low:    row.Low,
+			Close:  row.Close,
+			Volume: uint64(row.Volume),
+		}
+	}
+	return bars, nil
+}
+
 const barsBulkInsertChunkSize = 500
 
 // StoreBars upserts bars in chunked, set-based upserts (via unnest over
