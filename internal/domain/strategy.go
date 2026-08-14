@@ -55,3 +55,39 @@ func NewStrategy(name string) *Strategy {
 		Version: 1,
 	}
 }
+
+// StrategyDeployed, StrategyCrashed and StrategyStopped are published by
+// Strategy's lifecycle methods below whenever its status changes. They carry
+// only the strategy's ID, not its data - a subscriber that needs current
+// state pulls it itself (its own store if it owns the data, or an API if it
+// doesn't), rather than trusting a payload that may already be stale by the
+// time an async handler runs.
+type StrategyDeployed struct{ ID uuid.UUID }
+type StrategyCrashed struct{ ID uuid.UUID }
+type StrategyStopped struct{ ID uuid.UUID }
+
+// Deployed transitions the strategy to StatusActive under the given process
+// identifier, clears any previous LastError, and returns the event to
+// publish.
+func (s *Strategy) Deployed(identifier string) StrategyDeployed {
+	s.Identifier = identifier
+	s.Status = StatusActive
+	s.LastError = ""
+	return StrategyDeployed{ID: s.ID}
+}
+
+// Crashed transitions the strategy to StatusError with reason recorded as
+// LastError, and returns the event to publish.
+func (s *Strategy) Crashed(reason string) StrategyCrashed {
+	s.Status = StatusError
+	s.LastError = reason
+	return StrategyCrashed{ID: s.ID}
+}
+
+// Stopped transitions the strategy to StatusInactive, clears LastError, and
+// returns the event to publish.
+func (s *Strategy) Stopped() StrategyStopped {
+	s.Status = StatusInactive
+	s.LastError = ""
+	return StrategyStopped{ID: s.ID}
+}

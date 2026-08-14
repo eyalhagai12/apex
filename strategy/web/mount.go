@@ -1,7 +1,10 @@
 package web
 
 import (
+	"apex/internal/domain"
+	"apex/internal/eventbus"
 	"apex/strategy"
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -26,12 +29,27 @@ type handlers struct {
 }
 
 // Mount registers strategy's own htmx routes (create, delete, live status)
-// and wires the service's status-change notifications into an SSE hub.
-func Mount(mux *http.ServeMux, log *slog.Logger, svc *strategy.Service) {
+// and subscribes an SSE hub to the strategy's lifecycle events on bus.
+func Mount(mux *http.ServeMux, log *slog.Logger, svc *strategy.Service, bus *eventbus.Bus) {
 	hub := newEventHub()
-	svc.SetNotifier(hub.Broadcast)
-
 	h := &handlers{svc: svc, log: log}
+
+	// notify resolves an event's ID back to current strategy state and
+	// broadcasts it - events only carry an ID (see domain.StrategyDeployed
+	// et al.), so a stale-by-the-time-it-runs payload isn't possible.
+	notify := func(id uuid.UUID) error {
+		s, err := svc.Get(context.Background(), id)
+		if err != nil {
+			log.Error("load strategy for status broadcast", slog.String("strategy_id", id.String()), slog.Any("error", err))
+			return err
+		}
+		hub.Broadcast(s)
+		return nil
+	}
+	eventbus.Subscribe(bus, func(e domain.StrategyDeployed) error { return notify(e.ID) })
+	eventbus.Subscribe(bus, func(e domain.StrategyCrashed) error { return notify(e.ID) })
+	eventbus.Subscribe(bus, func(e domain.StrategyStopped) error { return notify(e.ID) })
+
 	mux.HandleFunc("POST /web/strategies", h.handleCreate)
 	mux.HandleFunc("DELETE /web/strategies/{id}", h.handleDelete)
 	mux.HandleFunc("GET /web/strategies/events", hub.handleEvents)
