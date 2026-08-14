@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"apex/internal/dashboard"
+	"apex/internal/eventbus"
 	"apex/internal/httputil"
 	"apex/internal/logging"
 	"apex/internal/web"
@@ -82,6 +83,14 @@ func main() {
 	}
 	logger.Info("database connected")
 
+	// bus decouples marketdata and strategy from each other and from their
+	// own web layers - published events carry only an ID, so a subscriber
+	// pulls current state itself rather than trusting a payload that could
+	// be stale by the time it runs. Only strategy publishes to it today;
+	// marketdata gets the same instance so wiring it in later doesn't
+	// require touching main.go again.
+	bus := eventbus.New(logger)
+
 	mkdata, err := marketdata.New(ctx, db, logger, apcaKeyID, apcaSecretKey)
 	if err != nil {
 		logger.Error("init marketdata module", slog.Any("error", err))
@@ -89,7 +98,7 @@ func main() {
 	}
 	logger.Info("marketdata module ready")
 
-	stratSvc, err := strategy.New(db, logger)
+	stratSvc, err := strategy.New(db, logger, bus)
 	if err != nil {
 		logger.Error("init strategy module", slog.Any("error", err))
 		os.Exit(1)
@@ -99,7 +108,7 @@ func main() {
 	mux := http.NewServeMux()
 	web.Mount(mux)
 	mdDash := mdweb.Mount(mux, logger, mkdata, ctx, backfillWindow)
-	stratweb.Mount(mux, logger, stratSvc)
+	stratweb.Mount(mux, logger, stratSvc, bus)
 	dashboard.Mount(mux, logger, mdDash, stratSvc)
 	mux.Handle("/metrics", promhttp.Handler())
 

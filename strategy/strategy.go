@@ -2,6 +2,7 @@ package strategy
 
 import (
 	"apex/internal/domain"
+	"apex/internal/eventbus"
 	"apex/strategy/internal/clients"
 	"apex/strategy/internal/process"
 	"apex/strategy/internal/storage"
@@ -45,15 +46,10 @@ type Service struct {
 	store     store
 	fileStore codeStore
 	log       *slog.Logger
-
-	// notify is called whenever a strategy's status changes (deploy success
-	// or a crash detected after the fact), so a web layer can push a live
-	// update (e.g. over SSE). Defaults to a no-op so callers that never call
-	// SetNotifier don't need a nil check at every call site.
-	notify func(*domain.Strategy)
+	bus       *eventbus.Bus
 }
 
-func New(db *sql.DB, log *slog.Logger) (*Service, error) {
+func New(db *sql.DB, log *slog.Logger, bus *eventbus.Bus) (*Service, error) {
 	repo := storage.NewStore(db)
 	client, err := clients.New(
 		"localhost:9000",
@@ -72,19 +68,20 @@ func New(db *sql.DB, log *slog.Logger) (*Service, error) {
 		fileStore: client,
 		deployer:  process.New(),
 		log:       log,
-		notify:    func(*domain.Strategy) {},
+		bus:       bus,
 	}, nil
-}
-
-// SetNotifier registers fn to be called whenever a strategy's status changes
-// (deploy success or a later crash). Only one notifier is supported; the web
-// layer calls this once at startup to wire up its SSE broadcaster.
-func (s *Service) SetNotifier(fn func(*domain.Strategy)) {
-	s.notify = fn
 }
 
 func (s *Service) List(ctx context.Context) ([]*domain.Strategy, error) {
 	return s.store.List(ctx)
+}
+
+// Get returns a single strategy by id. It's the pull side of the
+// eventbus-published lifecycle events below: a subscriber only gets an ID
+// and re-fetches current state through this method rather than trusting a
+// payload that could already be stale by the time it runs.
+func (s *Service) Get(ctx context.Context, id uuid.UUID) (*domain.Strategy, error) {
+	return s.store.Get(ctx, id)
 }
 
 // writeLocal writes code to strategy.LocalPath() (creating its parent
@@ -188,15 +185,13 @@ func (s *Service) deploy(ctx context.Context, strategy *domain.Strategy) error {
 	if err != nil {
 		return err
 	}
-	strategy.Identifier = ide
 
-	strategy.Status = domain.StatusActive
-	strategy.LastError = ""
+	event := strategy.Deployed(ide)
 	if err := s.store.Save(ctx, strategy); err != nil {
 		return err
 	}
 
-	s.notify(strategy)
+	eventbus.Publish(s.bus, event)
 
 	return nil
 }
@@ -214,8 +209,7 @@ func (s *Service) handleUnexpectedExit(id uuid.UUID, exitErr error, output strin
 		return
 	}
 
-	strategy.Status = domain.StatusError
-	strategy.LastError = summarizeExit(exitErr, output)
+	event := strategy.Crashed(summarizeExit(exitErr, output))
 
 	if err := s.store.Save(ctx, strategy); err != nil {
 		s.log.Error("persist strategy crash state", slog.String("strategy_id", id.String()), slog.Any("error", err))
@@ -225,7 +219,7 @@ func (s *Service) handleUnexpectedExit(id uuid.UUID, exitErr error, output strin
 	s.log.Warn("strategy process exited unexpectedly",
 		slog.String("strategy_id", id.String()), slog.String("name", strategy.Name), slog.Any("error", exitErr))
 
-	s.notify(strategy)
+	eventbus.Publish(s.bus, event)
 }
 
 // summarizeExit builds the text stored in Strategy.LastError: the captured
@@ -260,9 +254,12 @@ func (s *Service) Stop(ctx context.Context, strategyId uuid.UUID) error {
 		return err
 	}
 
+	event := strategy.Stopped()
 	if err := s.store.Save(ctx, strategy); err != nil {
 		return err
 	}
+
+	eventbus.Publish(s.bus, event)
 
 	return nil
 }
