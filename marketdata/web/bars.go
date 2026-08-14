@@ -1,6 +1,6 @@
 package web
 
-import "apex/internal/domain"
+import "apex/marketdata/domain"
 
 // chartBar is the wire shape the Lightweight Charts library expects: a
 // UNIX-seconds integer time, not the RFC3339 string domain.Bar.Time

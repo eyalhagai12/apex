@@ -1,8 +1,8 @@
 package strategy
 
 import (
-	"apex/internal/domain"
-	"apex/internal/eventbus"
+	"apex/eventbus"
+	"apex/strategy/domain"
 	"context"
 	"errors"
 	"io"

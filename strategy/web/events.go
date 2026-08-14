@@ -1,7 +1,7 @@
 package web
 
 import (
-	"apex/internal/domain"
+	"apex/strategy/domain"
 	"encoding/json"
 	"fmt"
 	"net/http"

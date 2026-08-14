@@ -1,7 +1,7 @@
 package clients
 
 import (
-	"apex/internal/domain"
+	"apex/strategy/domain"
 	"bytes"
 	"context"
 	"fmt"

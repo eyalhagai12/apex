@@ -1,10 +1,10 @@
 package marketdata
 
 import (
-	"apex/internal/domain"
-	"apex/internal/metrics"
-	"apex/marketdata/internal/providers"
-	"apex/marketdata/internal/storage"
+	"apex/marketdata/domain"
+	"apex/marketdata/providers"
+	"apex/marketdata/storage"
+	"apex/metrics"
 	"context"
 	"database/sql"
 	"errors"
@@ -122,9 +122,9 @@ func (m *Module) ListSubscriptions(ctx context.Context) ([]domain.Subscription, 
 
 // BackfillResult describes the outcome of an async Backfill call.
 type BackfillResult struct {
-	Symbol    string
-	NumBars   int
-	Err       error
+	Symbol  string
+	NumBars int
+	Err     error
 }
 
 // Backfill fetches historical bars for symbol/tf between start and end and

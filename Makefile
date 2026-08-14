@@ -26,10 +26,10 @@ tailwindcss-install:
 	@if not exist $(TAILWIND_BIN) powershell -Command "New-Item -ItemType Directory -Force tools | Out-Null; Invoke-WebRequest -Uri https://github.com/tailwindlabs/tailwindcss/releases/download/v$(TAILWIND_VERSION)/tailwindcss-windows-x64.exe -OutFile $(TAILWIND_BIN)"
 
 css: tailwindcss-install
-	$(TAILWIND_BIN) -i internal/web/tailwind/input.css -o internal/web/static/css/app.css --minify
+	$(TAILWIND_BIN) -i web/tailwind/input.css -o web/static/css/app.css --minify
 
 css-watch: tailwindcss-install
-	$(TAILWIND_BIN) -i internal/web/tailwind/input.css -o internal/web/static/css/app.css --watch
+	$(TAILWIND_BIN) -i web/tailwind/input.css -o web/static/css/app.css --watch
 
 setup:
 	docker compose up -d

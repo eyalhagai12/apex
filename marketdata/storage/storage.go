@@ -1,8 +1,8 @@
 package storage
 
 import (
-	"apex/internal/domain"
-	"apex/marketdata/internal/storage/sqlcgen"
+	"apex/marketdata/domain"
+	"apex/marketdata/storage/sqlcgen"
 	"context"
 	"database/sql"
 	"fmt"

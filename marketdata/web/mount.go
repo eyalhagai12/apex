@@ -1,9 +1,9 @@
 package web
 
 import (
-	"apex/internal/domain"
-	"apex/internal/httputil"
+	"apex/httputil"
 	"apex/marketdata"
+	"apex/marketdata/domain"
 	"context"
 	"encoding/json"
 	"errors"

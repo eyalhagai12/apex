@@ -1,11 +1,11 @@
 package strategy
 
 import (
-	"apex/internal/domain"
-	"apex/internal/eventbus"
-	"apex/strategy/internal/clients"
-	"apex/strategy/internal/process"
-	"apex/strategy/internal/storage"
+	"apex/eventbus"
+	"apex/strategy/clients"
+	"apex/strategy/domain"
+	"apex/strategy/process"
+	"apex/strategy/storage"
 	"context"
 	"database/sql"
 	"errors"

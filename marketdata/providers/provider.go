@@ -1,7 +1,7 @@
 package providers
 
 import (
-	"apex/internal/domain"
+	"apex/marketdata/domain"
 	"context"
 	"time"
 )

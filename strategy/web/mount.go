@@ -1,9 +1,9 @@
 package web
 
 import (
-	"apex/internal/domain"
-	"apex/internal/eventbus"
+	"apex/eventbus"
 	"apex/strategy"
+	"apex/strategy/domain"
 	"context"
 	"fmt"
 	"io"
