@@ -1,8 +1,8 @@
 package storage
 
 import (
-	"apex/internal/domain"
-	"apex/strategy/internal/storage/sqlcgen"
+	"apex/strategy/domain"
+	"apex/strategy/storage/sqlcgen"
 	"context"
 	"database/sql"
 
