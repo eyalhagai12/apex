@@ -79,7 +79,7 @@ func Mount(mux *http.ServeMux, log *slog.Logger, svc *strategy.Service, bus *eve
 			log.Error("load strategy for status broadcast", slog.String("strategy_id", id.String()), slog.Any("error", err))
 			return err
 		}
-		hub.Broadcast(s)
+		broadcast(hub, s)
 		return nil
 	}
 	eventbus.Subscribe(bus, func(e domain.StrategyDeployed) error { return notify(e.ID) })
@@ -88,7 +88,7 @@ func Mount(mux *http.ServeMux, log *slog.Logger, svc *strategy.Service, bus *eve
 
 	mux.HandleFunc("POST /web/strategies", h.handleCreate)
 	mux.HandleFunc("DELETE /web/strategies/{id}", h.handleDelete)
-	mux.HandleFunc("GET /web/strategies/events", hub.handleEvents)
+	mux.Handle("GET /web/strategies/events", hub)
 }
 
 func (h *handlers) handleCreate(w http.ResponseWriter, r *http.Request) {

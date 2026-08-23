@@ -28,7 +28,7 @@ func Mount(mux *http.ServeMux, log *slog.Logger, svc *strategy.Service, bus *eve
 	h := &handlers{svc: svc, log: log, hub: hub}
 
 	eventbus.Subscribe(bus, func(e domain.TriggerReady) error {
-		hub.Send(e)
+		send(hub, e)
 		return nil
 	})
 
@@ -61,7 +61,7 @@ func (h *handlers) handleEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.hub.handleEvents(w, r, id.String())
+	h.hub.ServeHTTP(w, r, id)
 }
 
 type signalRequest struct {
