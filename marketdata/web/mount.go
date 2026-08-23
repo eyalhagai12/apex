@@ -4,6 +4,7 @@ import (
 	"apex/httputil"
 	"apex/marketdata"
 	"apex/marketdata/domain"
+	"apex/sse"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,44 +26,27 @@ var errAlreadySubscribed = errors.New("already subscribed")
 // subscription to remove.
 var errNotSubscribed = errors.New("not subscribed")
 
-type sseEvent struct {
-	name string
-	data []byte
-}
-
 type backfillEvent struct {
 	Bars int    `json:"bars"`
 	Err  string `json:"error,omitempty"`
 }
 
 // liveSub tracks one active symbol/timeframe subscription and fans its live
-// bars and backfill-completion event out to any number of SSE listeners.
+// bars and backfill-completion event out to any number of SSE listeners via
+// its own sse.Hub - one hub instance per symbol, since a liveSub already
+// carries other per-symbol state (cancel, backfill caching) beyond what a
+// bare hub models; it uses sse.Event since it fans out more than one named
+// event type (bar/backfill_complete/unsubscribed) rather than one fixed
+// payload type.
 type liveSub struct {
 	key    string
 	cancel context.CancelFunc
+	hub    *sse.Hub[sse.Event]
 
 	mu               sync.Mutex
-	listeners        map[int]chan sseEvent
-	nextID           int
 	backfilled       bool
 	lastBackfillBars int
 	lastBackfillErr  string
-}
-
-func (s *liveSub) addListener() (int, chan sseEvent) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	id := s.nextID
-	s.nextID++
-	ch := make(chan sseEvent, 16)
-	s.listeners[id] = ch
-	return id, ch
-}
-
-func (s *liveSub) removeListener(id int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.listeners, id)
 }
 
 func (s *liveSub) snapshotBackfill() (bool, int, string) {
@@ -80,14 +64,7 @@ func (s *liveSub) markBackfilled(bars int, errStr string) {
 }
 
 func (s *liveSub) broadcast(name string, data []byte) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, ch := range s.listeners {
-		select {
-		case ch <- sseEvent{name: name, data: data}:
-		default:
-		}
-	}
+	s.hub.Send(sse.Event{Name: name, Data: data})
 }
 
 // Dashboard holds the set of active symbol/timeframe subscriptions backing
@@ -150,7 +127,7 @@ func (d *Dashboard) Active() []domain.Subscription {
 func (d *Dashboard) startLiveSubscription(symbol string) (*liveSub, context.Context, error) {
 	key := symbol
 	subCtx, cancel := context.WithCancel(d.ctx)
-	sub := &liveSub{key: key, cancel: cancel, listeners: make(map[int]chan sseEvent)}
+	sub := &liveSub{key: key, cancel: cancel, hub: sse.NewHub[sse.Event]()}
 
 	if err := d.mkdata.Subscribe(subCtx, symbol, func(bar domain.Bar) {
 		data, err := json.Marshal(toChartBar(bar))
@@ -362,35 +339,16 @@ func (d *Dashboard) handleEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
-		return
-	}
+	ch, unsubscribe := sub.hub.Subscribe()
+	defer unsubscribe()
 
-	id, ch := sub.addListener()
-	defer sub.removeListener(id)
-
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Connection", "keep-alive")
-
-	if backfilled, bars, errStr := sub.snapshotBackfill(); backfilled {
-		if data, err := json.Marshal(backfillEvent{Bars: bars, Err: errStr}); err == nil {
-			fmt.Fprintf(w, "event: backfill_complete\ndata: %s\n\n", data)
-			flusher.Flush()
+	sse.Serve(w, r, ch, func(w http.ResponseWriter, flusher http.Flusher) {
+		if backfilled, bars, errStr := sub.snapshotBackfill(); backfilled {
+			if data, err := json.Marshal(backfillEvent{Bars: bars, Err: errStr}); err == nil {
+				sse.WriteEvent(w, flusher, "backfill_complete", data)
+			}
 		}
-	}
-
-	for {
-		select {
-		case <-r.Context().Done():
-			return
-		case ev := <-ch:
-			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev.name, ev.data)
-			flusher.Flush()
-		}
-	}
+	})
 }
 
 func (d *Dashboard) handleBars(w http.ResponseWriter, r *http.Request) {

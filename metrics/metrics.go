@@ -21,4 +21,20 @@ var (
 		},
 		[]string{"symbol"},
 	)
+
+	TriggersSent = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "apex_triggers_sent_total",
+			Help: "Total number of strategy triggers dispatched on live bar arrival, labeled by symbol.",
+		},
+		[]string{"symbol"},
+	)
+
+	SignalsReceived = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "apex_signals_received_total",
+			Help: "Total number of validated signals received back from strategy processes, labeled by strategy_id.",
+		},
+		[]string{"strategy_id"},
+	)
 )

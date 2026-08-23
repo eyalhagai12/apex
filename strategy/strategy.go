@@ -5,14 +5,16 @@ import (
 	"apex/strategy/clients"
 	"apex/strategy/domain"
 	"apex/strategy/process"
+	"apex/strategy/pywrapper"
 	"apex/strategy/storage"
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/google/uuid"
@@ -21,6 +23,7 @@ import (
 var (
 	ErrCantRollbackVersion error = errors.New("cannot rollback version")
 	ErrStrategyIsntActive  error = errors.New("strategy is active")
+	ErrUnsupportedProfile  error = errors.New("unsupported dependency profile")
 )
 
 type deployer interface {
@@ -33,6 +36,7 @@ type store interface {
 	Delete(context.Context, uuid.UUID) error
 	Get(context.Context, uuid.UUID) (*domain.Strategy, error)
 	List(context.Context) ([]*domain.Strategy, error)
+	ListAllActiveSubscriptions(context.Context) ([]domain.ActiveSubscription, error)
 }
 
 type codeStore interface {
@@ -47,9 +51,13 @@ type Service struct {
 	fileStore codeStore
 	log       *slog.Logger
 	bus       *eventbus.Bus
+	triggers  *triggerTracker
 }
 
-func New(db *sql.DB, log *slog.Logger, bus *eventbus.Bus) (*Service, error) {
+// New builds the strategy Service. apiBase is Go's own internal API base
+// URL (e.g. "http://127.0.0.1:8080/internal") handed down to every deployed
+// process as APEX_API_BASE.
+func New(db *sql.DB, log *slog.Logger, bus *eventbus.Bus, apiBase string) (*Service, error) {
 	repo := storage.NewStore(db)
 	client, err := clients.New(
 		"localhost:9000",
@@ -66,9 +74,10 @@ func New(db *sql.DB, log *slog.Logger, bus *eventbus.Bus) (*Service, error) {
 	return &Service{
 		store:     repo,
 		fileStore: client,
-		deployer:  process.New(),
+		deployer:  process.New(apiBase),
 		log:       log,
 		bus:       bus,
+		triggers:  newTriggerTracker(),
 	}, nil
 }
 
@@ -84,25 +93,35 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (*domain.Strategy, erro
 	return s.store.Get(ctx, id)
 }
 
-// writeLocal writes code to strategy.LocalPath() (creating its parent
-// directory) and returns that path, ready to hand to the deployer. Used
-// instead of round-tripping the bytes through MinIO's Upload+DownloadToDisk,
-// since Create/Upgrade already have code in memory and deploy() now also
-// does a synchronous startup-grace wait - no need to add a second network
-// round trip on top of that for data already on hand.
+// writeLocal writes code to strategy.UserCodePath() and (re)materializes
+// the static wrapper.py next to it (see strategy/pywrapper), returning
+// strategy.WrapperPath() - what the deployer actually execs. Used instead
+// of round-tripping the bytes through MinIO's Upload+DownloadToDisk, since
+// Create/Upgrade already have code in memory and deploy() now also does a
+// synchronous startup-grace wait - no need to add a second network round
+// trip on top of that for data already on hand.
 func writeLocal(strategy *domain.Strategy, code []byte) (string, error) {
-	path := strategy.LocalPath()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	userPath := strategy.UserCodePath()
+	if err := os.MkdirAll(strategy.LocalDir(), 0o755); err != nil {
 		return "", fmt.Errorf("create strategy dir: %w", err)
 	}
-	if err := os.WriteFile(path, code, 0o644); err != nil {
+	if err := os.WriteFile(userPath, code, 0o644); err != nil {
 		return "", fmt.Errorf("write strategy file: %w", err)
 	}
-	return path, nil
+	if _, err := pywrapper.WriteTo(strategy.LocalDir()); err != nil {
+		return "", fmt.Errorf("write strategy wrapper: %w", err)
+	}
+	return strategy.WrapperPath(), nil
 }
 
-func (s *Service) Create(ctx context.Context, name string, code []byte) (*domain.Strategy, error) {
+func (s *Service) Create(ctx context.Context, name string, code []byte, subscriptions []domain.Subscription, profile string) (*domain.Strategy, error) {
+	if !process.IsKnownProfile(profile) {
+		return nil, fmt.Errorf("%w: %q", ErrUnsupportedProfile, profile)
+	}
+
 	strategy := domain.NewStrategy(name)
+	strategy.Subscriptions = subscriptions
+	strategy.Profile = profile
 
 	if _, err := s.fileStore.Upload(ctx, strategy, code); err != nil {
 		return nil, err
@@ -176,8 +195,19 @@ func (s *Service) Start(ctx context.Context, strategyId uuid.UUID) error {
 // callback passed to the deployer fires later, from a background goroutine,
 // if and only if the process dies on its own rather than via a deliberate
 // Stop/Delete/Upgrade teardown.
+//
+// A fresh random token is generated on every deploy - it's what the
+// wrapper process authenticates its callbacks to Go with (see
+// process.Deploy's env wiring and Service.Authenticate) - so a torn-down
+// process's old token stops being valid the moment a new one is issued.
 func (s *Service) deploy(ctx context.Context, strategy *domain.Strategy) error {
 	id := strategy.ID
+
+	token, err := generateToken()
+	if err != nil {
+		return fmt.Errorf("generate strategy token: %w", err)
+	}
+	strategy.Token = token
 
 	ide, err := s.deployer.Deploy(ctx, strategy, func(exitErr error, output string) {
 		s.handleUnexpectedExit(id, exitErr, output)
@@ -303,4 +333,14 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 	}
 
 	return nil
+}
+
+// generateToken returns a random 32-byte, hex-encoded bearer token - see
+// deploy().
+func generateToken() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
 }

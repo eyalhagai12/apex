@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"syscall"
@@ -91,10 +92,19 @@ type managedProcess struct {
 // that as an error (with captured output included) - this is what surfaces
 // an immediately-broken deploy synchronously to the caller instead of
 // silently marking it active.
-func run(scriptPath string, onExit func(err error, output string)) (*managedProcess, error) {
+//
+// pythonExe is the profile venv's interpreter (see PythonExeForProfile),
+// env is the full environment to run it under (including the
+// APEX_STRATEGY_ID/APEX_STRATEGY_TOKEN/APEX_API_BASE vars the wrapper reads
+// to talk back to Go). cmd.Dir is set to scriptPath's directory so Python's
+// own script-directory sys.path[0] behavior resolves wrapper.py's
+// `import user_strategy` against the file written next to it.
+func run(scriptPath, pythonExe string, env []string, onExit func(err error, output string)) (*managedProcess, error) {
 	out := &outputBuffer{}
 
-	cmd := exec.Command("python", scriptPath)
+	cmd := exec.Command(pythonExe, scriptPath)
+	cmd.Dir = filepath.Dir(scriptPath)
+	cmd.Env = env
 	cmd.Stdout = io.MultiWriter(os.Stdout, out)
 	cmd.Stderr = io.MultiWriter(os.Stderr, out)
 
@@ -177,24 +187,44 @@ func (mp *managedProcess) forceStop() error {
 type ProcessDeployer struct {
 	activeProcesses map[string]*managedProcess
 	rw              sync.RWMutex
+	// apiBase is Go's own internal API base URL (e.g.
+	// "http://127.0.0.1:8080/internal"), handed to every deployed process
+	// as APEX_API_BASE so its wrapper knows where to call back.
+	apiBase string
 }
 
-func New() *ProcessDeployer {
+func New(apiBase string) *ProcessDeployer {
 	return &ProcessDeployer{
 		activeProcesses: make(map[string]*managedProcess, 10),
 		rw:              sync.RWMutex{},
+		apiBase:         apiBase,
 	}
 }
 
-// Deploy starts strategy.Path as a managed process. onExit is invoked
-// exactly once if the process later exits on its own (crashes) rather than
-// via a deliberate Teardown - Deploy wraps it to also remove the dead entry
-// from activeProcesses first, so a subsequent Teardown for the same key
-// correctly reports "no such process" instead of operating on stale state.
+// Deploy resolves strategy.Profile to that profile's venv interpreter,
+// builds the wrapper's environment (inheriting the current process's own
+// env, plus APEX_STRATEGY_ID/APEX_STRATEGY_TOKEN/APEX_API_BASE) and starts
+// strategy.Path (the wrapper entrypoint) as a managed process. onExit is
+// invoked exactly once if the process later exits on its own (crashes)
+// rather than via a deliberate Teardown - Deploy wraps it to also remove
+// the dead entry from activeProcesses first, so a subsequent Teardown for
+// the same key correctly reports "no such process" instead of operating on
+// stale state.
 func (pd *ProcessDeployer) Deploy(ctx context.Context, strategy *domain.Strategy, onExit func(err error, output string)) (string, error) {
 	key := strategy.ID.String()
 
-	mp, err := run(strategy.Path, func(exitErr error, output string) {
+	pythonExe, err := PythonExeForProfile(strategy.Profile)
+	if err != nil {
+		return "", err
+	}
+
+	env := append(os.Environ(),
+		"APEX_STRATEGY_ID="+strategy.ID.String(),
+		"APEX_STRATEGY_TOKEN="+strategy.Token,
+		"APEX_API_BASE="+pd.apiBase,
+	)
+
+	mp, err := run(strategy.Path, pythonExe, env, func(exitErr error, output string) {
 		pd.rw.Lock()
 		delete(pd.activeProcesses, key)
 		pd.rw.Unlock()

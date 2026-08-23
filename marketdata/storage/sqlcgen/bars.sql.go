@@ -81,6 +81,68 @@ func (q *Queries) ListAggregatedBars(ctx context.Context, arg ListAggregatedBars
 	return items, nil
 }
 
+const listAggregatedBarsLimit = `-- name: ListAggregatedBarsLimit :many
+SELECT time_bucket($1::interval, time)::timestamptz AS bucket,
+       symbol,
+       first(open, time)::float8 AS open,
+       max(high)::float8 AS high,
+       min(low)::float8 AS low,
+       last(close, time)::float8 AS close,
+       sum(volume)::bigint AS volume
+FROM bars
+WHERE symbol = $2
+GROUP BY bucket, symbol
+ORDER BY bucket DESC
+LIMIT $3
+`
+
+type ListAggregatedBarsLimitParams struct {
+	Bucket string
+	Symbol string
+	Lim    int64
+}
+
+type ListAggregatedBarsLimitRow struct {
+	Bucket time.Time
+	Symbol string
+	Open   float64
+	High   float64
+	Low    float64
+	Close  float64
+	Volume int64
+}
+
+func (q *Queries) ListAggregatedBarsLimit(ctx context.Context, arg ListAggregatedBarsLimitParams) ([]ListAggregatedBarsLimitRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAggregatedBarsLimit, arg.Bucket, arg.Symbol, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAggregatedBarsLimitRow
+	for rows.Next() {
+		var i ListAggregatedBarsLimitRow
+		if err := rows.Scan(
+			&i.Bucket,
+			&i.Symbol,
+			&i.Open,
+			&i.High,
+			&i.Low,
+			&i.Close,
+			&i.Volume,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBarsBySymbol = `-- name: ListBarsBySymbol :many
 SELECT time, symbol, open, high, low, close, volume
 FROM bars WHERE symbol = $1 ORDER BY time ASC
@@ -88,6 +150,47 @@ FROM bars WHERE symbol = $1 ORDER BY time ASC
 
 func (q *Queries) ListBarsBySymbol(ctx context.Context, symbol string) ([]Bar, error) {
 	rows, err := q.db.QueryContext(ctx, listBarsBySymbol, symbol)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Bar
+	for rows.Next() {
+		var i Bar
+		if err := rows.Scan(
+			&i.Time,
+			&i.Symbol,
+			&i.Open,
+			&i.High,
+			&i.Low,
+			&i.Close,
+			&i.Volume,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBarsBySymbolLimit = `-- name: ListBarsBySymbolLimit :many
+SELECT time, symbol, open, high, low, close, volume
+FROM bars WHERE symbol = $1 ORDER BY time DESC LIMIT $2
+`
+
+type ListBarsBySymbolLimitParams struct {
+	Symbol string
+	Lim    int64
+}
+
+func (q *Queries) ListBarsBySymbolLimit(ctx context.Context, arg ListBarsBySymbolLimitParams) ([]Bar, error) {
+	rows, err := q.db.QueryContext(ctx, listBarsBySymbolLimit, arg.Symbol, arg.Lim)
 	if err != nil {
 		return nil, err
 	}

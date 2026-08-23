@@ -13,6 +13,10 @@ templ Panel(strategies []*domain.Strategy) {
 			<span class="flex-1 h-px bg-border"></span>
 			<form id="create-strategy-form" class="flex items-center gap-2 flex-wrap" hx-post="/web/strategies" hx-target="#strategies-list" hx-swap="beforeend" hx-encoding="multipart/form-data">
 				<input class="w-32 px-2.5 py-1.5 border border-border rounded-md bg-bg text-text text-sm placeholder:text-text-muted focus:outline-none focus:border-primary focus:ring-2 focus:ring-focus-ring transition-colors" type="text" id="name" name="name" aria-label="Strategy name" placeholder="name" maxlength="100" autocomplete="off" required/>
+				<input class="w-44 px-2.5 py-1.5 border border-border rounded-md bg-bg text-text text-sm placeholder:text-text-muted focus:outline-none focus:border-primary focus:ring-2 focus:ring-focus-ring transition-colors" type="text" id="subscriptions" name="subscriptions" aria-label="Subscriptions" placeholder="AAPL:1Min, MSFT:5Min" autocomplete="off" required/>
+				<select class="px-2.5 py-1.5 border border-border rounded-md bg-bg text-text text-sm focus:outline-none focus:border-primary focus:ring-2 focus:ring-focus-ring transition-colors" id="profile" name="profile" aria-label="Dependency profile">
+					<option value="standard">standard</option>
+				</select>
 				<input class="w-40 px-2.5 py-1.5 border border-border rounded-md bg-bg text-text-muted text-xs file:mr-2 file:px-2 file:py-1 file:rounded-sm file:border-0 file:bg-border file:text-text focus:outline-none focus:border-primary focus:ring-2 focus:ring-focus-ring transition-colors" type="file" id="file" name="file" aria-label="Strategy file" required/>
 				<button class="inline-flex items-center justify-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold uppercase tracking-wide leading-none whitespace-nowrap bg-primary text-primary-text hover:bg-primary-hover disabled:opacity-60 disabled:cursor-not-allowed transition-colors" type="submit">Create</button>
 			</form>

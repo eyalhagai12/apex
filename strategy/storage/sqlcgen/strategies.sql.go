@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 
 	"github.com/google/uuid"
 )
@@ -21,16 +22,21 @@ func (q *Queries) DeleteStrategy(ctx context.Context, id uuid.UUID) error {
 }
 
 const getStrategy = `-- name: GetStrategy :one
-SELECT id, name, status, version, identifier, last_error FROM strategies WHERE id = $1
+SELECT id, name, status, version, identifier, last_error, profile, token, last_signal, last_signal_at
+FROM strategies WHERE id = $1
 `
 
 type GetStrategyRow struct {
-	ID         uuid.UUID
-	Name       string
-	Status     string
-	Version    int64
-	Identifier string
-	LastError  string
+	ID           uuid.UUID
+	Name         string
+	Status       string
+	Version      int64
+	Identifier   string
+	LastError    string
+	Profile      string
+	Token        string
+	LastSignal   string
+	LastSignalAt sql.NullTime
 }
 
 func (q *Queries) GetStrategy(ctx context.Context, id uuid.UUID) (GetStrategyRow, error) {
@@ -43,21 +49,30 @@ func (q *Queries) GetStrategy(ctx context.Context, id uuid.UUID) (GetStrategyRow
 		&i.Version,
 		&i.Identifier,
 		&i.LastError,
+		&i.Profile,
+		&i.Token,
+		&i.LastSignal,
+		&i.LastSignalAt,
 	)
 	return i, err
 }
 
 const listStrategies = `-- name: ListStrategies :many
-SELECT id, name, status, version, identifier, last_error FROM strategies ORDER BY name
+SELECT id, name, status, version, identifier, last_error, profile, token, last_signal, last_signal_at
+FROM strategies ORDER BY name
 `
 
 type ListStrategiesRow struct {
-	ID         uuid.UUID
-	Name       string
-	Status     string
-	Version    int64
-	Identifier string
-	LastError  string
+	ID           uuid.UUID
+	Name         string
+	Status       string
+	Version      int64
+	Identifier   string
+	LastError    string
+	Profile      string
+	Token        string
+	LastSignal   string
+	LastSignalAt sql.NullTime
 }
 
 func (q *Queries) ListStrategies(ctx context.Context) ([]ListStrategiesRow, error) {
@@ -76,6 +91,10 @@ func (q *Queries) ListStrategies(ctx context.Context) ([]ListStrategiesRow, erro
 			&i.Version,
 			&i.Identifier,
 			&i.LastError,
+			&i.Profile,
+			&i.Token,
+			&i.LastSignal,
+			&i.LastSignalAt,
 		); err != nil {
 			return nil, err
 		}
@@ -91,23 +110,31 @@ func (q *Queries) ListStrategies(ctx context.Context) ([]ListStrategiesRow, erro
 }
 
 const upsertStrategy = `-- name: UpsertStrategy :exec
-INSERT INTO strategies (id, name, status, version, identifier, last_error)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO strategies (id, name, status, version, identifier, last_error, profile, token, last_signal, last_signal_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (id) DO UPDATE SET
     name = excluded.name,
     status = excluded.status,
     version = excluded.version,
     identifier = excluded.identifier,
-    last_error = excluded.last_error
+    last_error = excluded.last_error,
+    profile = excluded.profile,
+    token = excluded.token,
+    last_signal = excluded.last_signal,
+    last_signal_at = excluded.last_signal_at
 `
 
 type UpsertStrategyParams struct {
-	ID         uuid.UUID
-	Name       string
-	Status     string
-	Version    int64
-	Identifier string
-	LastError  string
+	ID           uuid.UUID
+	Name         string
+	Status       string
+	Version      int64
+	Identifier   string
+	LastError    string
+	Profile      string
+	Token        string
+	LastSignal   string
+	LastSignalAt sql.NullTime
 }
 
 func (q *Queries) UpsertStrategy(ctx context.Context, arg UpsertStrategyParams) error {
@@ -118,6 +145,10 @@ func (q *Queries) UpsertStrategy(ctx context.Context, arg UpsertStrategyParams) 
 		arg.Version,
 		arg.Identifier,
 		arg.LastError,
+		arg.Profile,
+		arg.Token,
+		arg.LastSignal,
+		arg.LastSignalAt,
 	)
 	return err
 }
